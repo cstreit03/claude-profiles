@@ -38,13 +38,22 @@ This software is provided "as is," without warranty of any kind. Use at your own
 ```
 claude-profiles/
   setup.sh                    The setup script
-  claude-icon-work.png        Logo for the Work profile
-  claude-icon-personal.png    Logo for the Personal profile
   README.md                   This file
   screenshots/                Images used in this README
 ```
 
-Logos are optional. A profile without a matching `claude-icon-<profile>.png` (or `.icns`) keeps the standard Claude icon. Use square images, ideally 1024×1024.
+## Logos
+
+No logos are included. A profile without one keeps the standard Claude icon.
+
+To give a profile its own logo, put an image you have the rights to use in this folder, named `claude-icon-<profile>.png` (or `.icns`), before you run the script, for example:
+
+```
+claude-icon-work.png
+claude-icon-personal.png
+```
+
+Use square images, ideally 1024×1024. These files are listed in `.gitignore`, so they stay on your Mac and are not committed.
 
 The script automatically shrinks PNG logos onto Apple's icon grid (824×824 artwork centered on a 1024×1024 transparent canvas), so they match the size of other Dock icons. If your PNG already includes that padding, run with `--no-icon-pad`. `.icns` files are used as-is.
 
@@ -56,11 +65,17 @@ The script automatically shrinks PNG logos onto Apple's icon grid (824×824 artw
 
 ## Setup
 
-1. Extract the folder (for example, into `~/Downloads`).
-2. Open Terminal, go to the folder, and make the script executable:
+1. Get the files. Either clone the repository:
 
    ```bash
-   cd ~/Downloads/claude-profiles
+   git clone https://github.com/cstreit03/claude-profiles.git ~/claude-profiles
+   ```
+
+   or, on GitHub, choose **Code > Download ZIP** and extract it (for example, to `~/claude-profiles`).
+2. Open Terminal, go to the folder, and make the script executable (Git and ZIP downloads do not keep the executable bit):
+
+   ```bash
+   cd ~/claude-profiles
    chmod +x setup.sh
    ```
 
@@ -72,6 +87,7 @@ The script automatically shrinks PNG logos onto Apple's icon grid (824×824 artw
    ./setup.sh --migrate-to personal    # current login goes to Personal
    ```
 
+   Partway through, macOS asks for your admin password to turn off Claude's built-in updater (see step 5 of **What the script does**).
 4. Open a new Terminal window, or run `source ~/.zshrc`, to load the aliases.
 5. Launch from the **Claude Work** or **Claude Personal** shortcut on your Desktop, or press ⌘Space and type the name.
 
@@ -110,13 +126,7 @@ Every launch through a shortcut, launcher, or `-app` alias:
 4. Throws away any update staged by Claude's built-in updater, which would otherwise install on quit and relaunch without the profile.
 5. Focuses the existing window, or launches with the profile and confirms it started with the right data folder. If an update is waiting while the profile is open, it asks before restarting.
 
-## Troubleshooting
-
-- **A profile shows a plain folder icon.** Claude's built-in updater replaced the app but left its "custom icon" flag behind. Launch from the shortcut once; the copy is rebuilt with its logo. If it still has no logo, see `~/.claude-<name>/launch.log`.
-- **A profile opened the other account.** Usually Claude's built-in updater relaunched it. Rerun `./setup.sh` so the updater is turned off and the watchdog is running (`launchctl print gui/$UID/com.claude-profiles.watchdog`).
-- **Signing in.** Sign-in returns to the app through a `claude://` link, and macOS sends it to whichever Claude copy it picks. Quit the other profiles before you sign in to a profile.
-
-Everything is logged in `~/.claude-<name>/launch.log`.
+### Launch safely
 
 Always launch through the Desktop shortcuts, Spotlight, Launchpad, the launchers in `~/Applications`, or the `-app` aliases. These pass the profile settings to Claude.
 
@@ -155,16 +165,19 @@ The `--migrate-to` profile must be one of the profiles being created.
 ## Customizing
 
 - **Different or extra profiles:** pass names as arguments, for example `./setup.sh work personal clientx`, with a logo named `claude-icon-clientx.png`.
-- **Change a logo:** replace the PNG in this folder and rerun the script.
+- **Change a logo:** replace `claude-icon-<profile>.png` in this folder and rerun the script.
 
 ## Troubleshooting
 
+Each profile logs to `~/.claude-<name>/launch.log`, and the watchdog logs to `~/.claude-profiles/watchdog.log`.
+
 | Problem | Fix |
 | --- | --- |
+| A profile shows a plain folder icon or the standard Claude icon | Claude's built-in updater replaced the app and dropped its logo. Quit that profile and open it from its shortcut; the launcher rebuilds the copy with the logo. If it still has no logo, see `launch.log` |
+| A profile opened in the wrong account | Something started it without its profile, usually Claude's built-in updater. The watchdog should catch this within seconds. Check `watchdog.log` and that `launchctl print gui/$UID/com.claude-profiles.watchdog` shows it running. If the updater is still on, rerun `./setup.sh` |
+| Sign-in lands in the wrong profile, or a "Claude opened without a profile" notification appears | Sign-in returns to the app through a `claude://` link, and macOS sends it to whichever Claude copy it picks. Quit the other profiles, then sign in again |
 | A launcher or clone will not open after a logo change | Re-sign it: `codesign --force --deep -s - ~/Applications/Claude\ Work.app` |
 | Icons look outdated | Run `killall Finder Dock` |
-| A profile's logo reverts to the standard icon or a folder | Quit that profile and open it from its shortcut; the launcher rebuilds the copy with the logo. See `~/.claude-<name>/launch.log` |
-| A profile opened in the wrong account | Something started it without its profile. The watchdog should catch this within seconds; check `~/.claude-profiles/watchdog.log`, and that `launchctl print gui/$UID/com.claude-profiles.watchdog` shows it running |
 | Icons look too big or too small next to other Dock icons | Adjust `ICON_ART` near the top of `setup.sh` (default `824`; lower is smaller) and rerun |
 | A second window opens instead of focusing the existing one | Approve the Automation and Accessibility prompts for the launcher |
 | `Claude.app not found` | Install Claude into `/Applications` and rerun |
@@ -176,15 +189,16 @@ The `--migrate-to` profile must be one of the profiles being created.
 
 ## Uninstalling
 
+Quit every Claude profile first, then run:
+
 ```bash
-osascript -e 'quit app "Claude"'
+launchctl bootout gui/$UID/com.claude-profiles.watchdog
+rm -rf ~/.claude-profiles ~/Library/LaunchAgents/com.claude-profiles.watchdog.plist
 mv ~/Applications/.claude-clones/Claude.app /Applications/
 rm -rf ~/Applications/.claude-clones
 rm -rf ~/Applications/Claude\ Work.app ~/Applications/Claude\ Personal.app
 rm -f ~/Desktop/Claude\ Work ~/Desktop/Claude\ Personal
 sed -i '' '/# >>> claude-profiles >>>/,/# <<< claude-profiles <<</d' ~/.zshrc
-launchctl bootout gui/$UID/com.claude-profiles.watchdog
-rm -rf ~/.claude-profiles ~/Library/LaunchAgents/com.claude-profiles.watchdog.plist
 sudo /usr/libexec/PlistBuddy -c "Delete :disableAutoUpdates" "/Library/Managed Preferences/com.anthropic.claudefordesktop.plist"
 ```
 
